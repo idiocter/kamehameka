@@ -26,13 +26,18 @@ def palm_center(lm):
 
 def palm_size_pixels(lm, width, height):
     """Wrist-to-middle-knuckle distance in the camera's pixel coordinates."""
-    return math.hypot((lm[MIDDLE_MCP].x - lm[WRIST].x) * width,
-                      (lm[MIDDLE_MCP].y - lm[WRIST].y) * height)
+    if not lm or len(lm) <= MIDDLE_MCP:
+        return 0.0
+    mx, my = lm[MIDDLE_MCP].x, lm[MIDDLE_MCP].y
+    wx, wy = lm[WRIST].x, lm[WRIST].y
+    return math.hypot((mx - wx) * width, (my - wy) * height)
 
 
 def throw_motion(current, previous, width, height, step=1.0):
     """Return pixel direction and screen-relative speed per 30 Hz tick."""
-    if previous is None:
+    if previous is None or current is None:
+        return 0.0, 0.0, 0.0
+    if width <= 0 or height <= 0:
         return 0.0, 0.0, 0.0
     vx = (current[0] - previous[0]) * width
     vy = (current[1] - previous[1]) * height
@@ -49,8 +54,10 @@ def grip_ratio(lm):
     Palm size (wrist to middle MCP) barely changes as the fingers curl, so using
     it as the denominator cancels out how near the camera the hand is.
     """
+    if lm is None or len(lm) <= max(GRIP_TIPS, default=0):
+        return None
     cx, cy = palm_center(lm)
-    palm = math.hypot(lm[MIDDLE_MCP].x - lm[WRIST].x, lm[MIDDLE_MCP].y - lm[WRIST].y)
+    palm = palm_size_pixels(lm, 1, 1)  # normalized; actual size scaled by caller
     if palm < 1e-6:
         return None
     reach = sum(math.hypot(lm[i].x - cx, lm[i].y - cy) for i in GRIP_TIPS) / len(GRIP_TIPS)

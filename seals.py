@@ -108,6 +108,11 @@ class SealRecognizer:
         return [name for name in SEAL_NAMES if not self.samples[name]]
 
     def save(self, path=DEFAULT_TEMPLATE_PATH):
+        """Save templates to a path, preventing directory traversal outside the project dir."""
+        base_dir = os.path.dirname(os.path.abspath(DEFAULT_TEMPLATE_PATH))
+        resolved = os.path.realpath(path)
+        if not resolved.startswith(base_dir + os.sep) and resolved != base_dir:
+            raise ValueError("Save path must be within the project directory")
         data = {
             "version": TEMPLATE_VERSION,
             "seals": {
@@ -121,6 +126,10 @@ class SealRecognizer:
     @classmethod
     def load(cls, path=DEFAULT_TEMPLATE_PATH):
         """Load templates, or return None if there's no usable file."""
+        base_dir = os.path.dirname(os.path.abspath(DEFAULT_TEMPLATE_PATH))
+        resolved = os.path.realpath(path)
+        if not resolved.startswith(base_dir + os.sep) and resolved != base_dir:
+            raise ValueError("Load path must be within the project directory")
         if not os.path.exists(path):
             return None
         with open(path) as fh:

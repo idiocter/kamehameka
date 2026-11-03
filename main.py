@@ -57,6 +57,17 @@ IDLE, RASENGAN, RASENSHURIKEN = "idle", "rasengan", "rasenshuriken"
 TEXT = cv2.FONT_HERSHEY_SIMPLEX
 
 
+def validate_coord(val, name, max_val):
+    """Ensure a coordinate value is valid and within bounds."""
+    try:
+        v = float(val)
+    except (TypeError, ValueError):
+        return None
+    if v is None or not math.isfinite(v):
+        return None
+    return max(0.0, min(max_val, v))
+
+
 def fresh_slot():
     """Per-hand identity tracking (used to match detections frame-to-frame)."""
     return {
@@ -232,8 +243,14 @@ def main():
         rgb.flags.writeable = False
         result = hands.process(rgb)
 
-        raw_hands = result.multi_hand_landmarks if result.multi_hand_landmarks else []
-        detections = [(*G.palm_center(hlm.landmark), hlm.landmark) for hlm in raw_hands]
+raw_hands = result.multi_hand_landmarks if result.multi_hand_landmarks else []
+detections = []
+for hlm in raw_hands:
+    cx, cy = G.palm_center(hlm.landmark)
+    cx = validate_coord(cx, "cx", w)
+    cy = validate_coord(cy, "cy", h)
+    if cx is not None and cy is not None:
+        detections.append((cx, cy, hlm.landmark))
 
         for hlm in raw_hands:
             pts = [(int(p.x * w), int(p.y * h)) for p in hlm.landmark]
@@ -254,6 +271,15 @@ def main():
                 continue
 
             cx, cy, lm = hit
+            # Validate coordinates
+            cx = validate_coord(cx, "cx", w)
+            cy = validate_coord(cy, "cy", h)
+            if cx is None or cy is None or lm is None:
+                slot["missing_frames"] += 1
+                if slot["missing_frames"] > SLOT_TIMEOUT_FRAMES:
+                    slots[i] = fresh_slot()
+                continue
+
             previous = slot["last_pos"] if slot["missing_frames"] == 0 else None
             active[i] = (cx, cy, previous, lm)
             slot["missing_frames"] = 0
@@ -272,7 +298,8 @@ def main():
                               "slot": anchor, "age": 0, "lost_frames": 0,
                               "squeeze_frames": 0, "emergence": 0.0})
                 if anchor is not None:
-                    jutsu["palm_size"] = G.palm_size_pixels(active[anchor][3], w, h)
+                    anchor_lm = active[anchor][3]
+                    jutsu["palm_size"] = G.palm_size_pixels(anchor_lm, w, h) if anchor_lm is not None else 64.0
                 recognizer.reset()
 
         # --- holding a jutsu -------------------------------------------
@@ -297,6 +324,16 @@ def main():
                 cx, cy, prev_pos, lm = hand
                 jutsu["lost_frames"] = 0
                 grip = G.grip_ratio(lm)
+                if grip is None:
+                    # Can't determine grip, stop charge/conversion logic
+                    jutsu["throw_frames"] = 0
+                    jutsu["charge"] = max(0.0, jutsu["charge"] - CHARGE_DECAY * step)
+                    if jutsu["lost_frames"] > DROP_AFTER_LOST_FRAMES:
+                        jutsu = fresh_jutsu()
+                        tracker.reset()
+                    else:
+                        jutsu["squeeze_frames"] = 0
+                    continue
 
                 px, py = jutsu["pos"]
                 follow = 1.0 - (1.0 - ANCHOR_EMA) ** step
