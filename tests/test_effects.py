@@ -35,18 +35,22 @@ class EffectsTests(unittest.TestCase):
                                (phases[2] - phases[1]) / 0.01, places=3)
         self.assertAlmostEqual(phases[3] - phases[1], math.tau * 35 / 30)
 
-    def test_full_speed_blur_fills_gaps_at_every_phase(self):
-        # At mid-blade radius, a fast full-turn exposure must illuminate nearly
-        # every direction, rather than showing four isolated frozen blades.
-        angles = np.linspace(0, math.tau, 180, endpoint=False)
-        xs = (160 + 65 * np.cos(angles)).astype(int)
-        ys = (120 + 65 * np.sin(angles)).astype(int)
-        for phase in (0, 0.4, 1.1):
-            self.layers.reset()
-            FX.draw_rasenshuriken(self.layers, 160, 120, 24, 30,
-                                  energize_frame=30, spin_phase=phase)
-            brightness = self.layers.sharp[ys, xs].mean(axis=1)
-            self.assertGreater(np.mean(brightness > 45), 0.95)
+    def test_full_speed_retains_four_points_and_dark_gaps(self):
+        angles = np.linspace(0, math.tau, 360, endpoint=False)
+        for thrown in (False, True):
+            sample_radius = 24 * (1.25 if thrown else 1.0) * 4.6 * 0.7
+            xs = (160 + sample_radius * np.cos(angles)).astype(int)
+            ys = (120 + sample_radius * np.sin(angles)).astype(int)
+            for phase in (0, 0.4, 1.1):
+                self.layers.reset()
+                FX.draw_rasenshuriken(self.layers, 160, 120, 24, 30,
+                                      energize_frame=30, spin_phase=phase,
+                                      thrown=thrown, throw_frame=12 if thrown else 0)
+                output = self.layers.composite(np.zeros((240, 320, 3), np.uint8))
+                bright = output[ys, xs].mean(axis=1) > 60
+                starts = bright & ~np.roll(bright, 1)
+                self.assertEqual(np.count_nonzero(starts), 4)
+                self.assertGreater(np.mean(~bright), 0.45)
 
     def test_throw_preserves_starting_phase_and_emergence(self):
         blast = FX.JutsuBlast(160, 120, 1, 0, 'rasenshuriken',
