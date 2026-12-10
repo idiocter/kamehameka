@@ -10,6 +10,7 @@ is all a nearest-neighbour matcher needs.
 """
 import json
 import os
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 
@@ -120,8 +121,19 @@ class SealRecognizer:
                 for name, samples in self.samples.items()
             },
         }
-        with open(path, "w") as fh:
-            json.dump(data, fh)
+        temp_path = None
+        try:
+            with NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=os.path.dirname(resolved), delete=False,
+            ) as fh:
+                temp_path = fh.name
+                json.dump(data, fh, allow_nan=False)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(temp_path, resolved)
+        finally:
+            if temp_path is not None and os.path.exists(temp_path):
+                os.unlink(temp_path)
 
     @classmethod
     def load(cls, path=DEFAULT_TEMPLATE_PATH):
