@@ -232,6 +232,7 @@ def run_inference(cap, hands):
     last_frame_time = None
     connections = mp_hands.HAND_CONNECTIONS
     layers = None
+    frame_shape = None
 
     while True:
         ok, frame = cap.read()
@@ -243,8 +244,9 @@ def run_inference(cap, hands):
         animation_frame += step
         frame = cv2.flip(frame, 1)
         h, w = frame.shape[:2]
-        if layers is None:
-            layers = FX.GlowLayers(frame.shape)
+        if frame.shape != frame_shape:
+            frame_shape = frame.shape
+            layers = FX.GlowLayers(frame_shape)
         else:
             layers.reset()
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
