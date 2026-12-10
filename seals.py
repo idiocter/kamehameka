@@ -130,11 +130,12 @@ class SealRecognizer:
         resolved = os.path.realpath(path)
         if not resolved.startswith(base_dir + os.sep) and resolved != base_dir:
             raise ValueError("Load path must be within the project directory")
-        if not os.path.exists(path):
+        try:
+            with open(resolved, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (FileNotFoundError, UnicodeDecodeError, json.JSONDecodeError):
             return None
-        with open(path) as fh:
-            data = json.load(fh)
-        if data.get("version") != TEMPLATE_VERSION:
+        if not isinstance(data, dict) or data.get("version") != TEMPLATE_VERSION:
             return None
         rec = cls()
         for name, samples in data.get("seals", {}).items():
