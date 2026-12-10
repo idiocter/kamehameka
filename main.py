@@ -243,14 +243,14 @@ def main():
         rgb.flags.writeable = False
         result = hands.process(rgb)
 
-raw_hands = result.multi_hand_landmarks if result.multi_hand_landmarks else []
-detections = []
-for hlm in raw_hands:
-    cx, cy = G.palm_center(hlm.landmark)
-    cx = validate_coord(cx, "cx", w)
-    cy = validate_coord(cy, "cy", h)
-    if cx is not None and cy is not None:
-        detections.append((cx, cy, hlm.landmark))
+        raw_hands = result.multi_hand_landmarks if result.multi_hand_landmarks else []
+        detections = []
+        for hlm in raw_hands:
+            cx, cy = G.palm_center(hlm.landmark)
+            cx = validate_coord(cx, "cx", w)
+            cy = validate_coord(cy, "cy", h)
+            if cx is not None and cy is not None:
+                detections.append((cx, cy, hlm.landmark))
 
         for hlm in raw_hands:
             pts = [(int(p.x * w), int(p.y * h)) for p in hlm.landmark]
