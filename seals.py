@@ -94,7 +94,7 @@ class SealRecognizer:
 
     # --- template storage -------------------------------------------------
     def add_sample(self, name, vector, n_hands):
-        self.samples[name].append((n_hands, np.asarray(vector, dtype=np.float32)))
+        self.samples[name].append((n_hands, np.array(vector, dtype=np.float32, copy=True)))
         self._buckets = {}
 
     def clear(self, name):
