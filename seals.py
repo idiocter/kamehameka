@@ -37,7 +37,7 @@ def pose_feature(hand_landmarks, handedness):
     where you stand or how far from the camera you are. It is deliberately NOT
     rotation-invariant: orientation is what separates Boar from Ram.
     """
-    if not hand_landmarks:
+    if len(hand_landmarks) not in (1, 2) or any(len(hand) != 21 for hand in hand_landmarks):
         return None, 0
 
     # Deterministic hand ordering so training and inference agree. The frame is
@@ -53,6 +53,8 @@ def pose_feature(hand_landmarks, handedness):
             pts.append((p.x, p.y))  # z is per-hand-relative and too noisy to help
 
     cloud = np.asarray(pts, dtype=np.float32)
+    if not np.isfinite(cloud).all():
+        return None, 0
     cloud -= cloud.mean(axis=0)
     rms = float(np.sqrt((cloud ** 2).sum(axis=1).mean()))
     if rms < 1e-6:
