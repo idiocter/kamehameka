@@ -138,11 +138,24 @@ class SealRecognizer:
         if not isinstance(data, dict) or data.get("version") != TEMPLATE_VERSION:
             return None
         rec = cls()
-        for name, samples in data.get("seals", {}).items():
-            if name not in rec.samples:
+        seals = data.get("seals")
+        if not isinstance(seals, dict):
+            return None
+        for name, samples in seals.items():
+            if name not in rec.samples or not isinstance(samples, list):
                 continue
-            for s in samples:
-                rec.samples[name].append((s["hands"], np.asarray(s["v"], dtype=np.float32)))
+            for sample in samples:
+                if not isinstance(sample, dict):
+                    continue
+                hands = sample.get("hands")
+                if type(hands) is not int or hands not in (1, 2):
+                    continue
+                try:
+                    vector = np.asarray(sample.get("v"), dtype=np.float32)
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if vector.shape == (hands * 42,) and np.isfinite(vector).all():
+                    rec.samples[name].append((hands, vector))
         return rec if rec.is_trained() else None
 
     # --- matching ---------------------------------------------------------
