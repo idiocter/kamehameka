@@ -57,15 +57,18 @@ IDLE, RASENGAN, RASENSHURIKEN = "idle", "rasengan", "rasenshuriken"
 TEXT = cv2.FONT_HERSHEY_SIMPLEX
 
 
-def validate_coord(val, name, max_val):
-    """Ensure a coordinate value is valid and within bounds."""
-    try:
-        v = float(val)
-    except (TypeError, ValueError):
-        return None
-    if v is None or not math.isfinite(v):
-        return None
-    return max(0.0, min(max_val, v))
+def hand_detections(raw_hands):
+    """Collect drawable hands and their normalized tracking coordinates."""
+    detections = []
+    for hand in raw_hands:
+        landmarks = hand.landmark
+        if len(landmarks) != 21 or any(
+            not (math.isfinite(p.x) and math.isfinite(p.y)) for p in landmarks
+        ):
+            continue
+        cx, cy = G.palm_center(landmarks)
+        detections.append((max(0.0, min(1.0, cx)), max(0.0, min(1.0, cy)), landmarks))
+    return detections
 
 
 def fresh_slot():
@@ -243,17 +246,9 @@ def main():
         rgb.flags.writeable = False
         result = hands.process(rgb)
 
-        raw_hands = result.multi_hand_landmarks if result.multi_hand_landmarks else []
-        detections = []
-        for hlm in raw_hands:
-            cx, cy = G.palm_center(hlm.landmark)
-            cx = validate_coord(cx, "cx", w)
-            cy = validate_coord(cy, "cy", h)
-            if cx is not None and cy is not None:
-                detections.append((cx, cy, hlm.landmark))
-
-        for hlm in raw_hands:
-            pts = [(int(p.x * w), int(p.y * h)) for p in hlm.landmark]
+        detections = hand_detections(result.multi_hand_landmarks or [])
+        for _, _, landmarks in detections:
+            pts = [(int(p.x * w), int(p.y * h)) for p in landmarks]
             for a, b in connections:
                 cv2.line(frame, pts[a], pts[b], (80, 80, 80), 1, cv2.LINE_AA)
             for p in pts:
@@ -271,15 +266,6 @@ def main():
                 continue
 
             cx, cy, lm = hit
-            # Validate coordinates
-            cx = validate_coord(cx, "cx", w)
-            cy = validate_coord(cy, "cy", h)
-            if cx is None or cy is None or lm is None:
-                slot["missing_frames"] += 1
-                if slot["missing_frames"] > SLOT_TIMEOUT_FRAMES:
-                    slots[i] = fresh_slot()
-                continue
-
             previous = slot["last_pos"] if slot["missing_frames"] == 0 else None
             active[i] = (cx, cy, previous, lm)
             slot["missing_frames"] = 0
