@@ -190,24 +190,29 @@ def draw_hud(frame, jutsu, tracker, live_match, trained, grip=None, frame_idx=0)
 
 def main():
     cap = cv2.VideoCapture(0)
-    if not cap.isOpened():
-        print("Could not open webcam.")
-        return
-
-    hands = mp_hands.Hands(
-        static_image_mode=False,
-        max_num_hands=MAX_HANDS_TRACKED,
-        min_detection_confidence=0.6,
-        min_tracking_confidence=0.6,
-    )
-
-    if "--train" in sys.argv:
-        T.run_training(cap, hands)
+    cap_was_open = False
+    try:
+        cap_was_open = cap.isOpened()
+        if not cap_was_open:
+            print("Could not open webcam.")
+            return
+        with mp_hands.Hands(
+            static_image_mode=False,
+            max_num_hands=MAX_HANDS_TRACKED,
+            min_detection_confidence=0.6,
+            min_tracking_confidence=0.6,
+        ) as hands:
+            if "--train" in sys.argv:
+                T.run_training(cap, hands)
+            else:
+                run_inference(cap, hands)
+    finally:
         cap.release()
-        cv2.destroyAllWindows()
-        hands.close()
-        return
+        if cap_was_open:
+            cv2.destroyAllWindows()
 
+
+def run_inference(cap, hands):
     recognizer = S.SealRecognizer.load()
     if recognizer is None:
         print("No seal templates found. Run 'python main.py --train' to record them first.")
@@ -393,11 +398,6 @@ def main():
             tracker.reset()
             if recognizer is not None:
                 recognizer.reset()
-
-    cap.release()
-    cv2.destroyAllWindows()
-    hands.close()
-
 
 if __name__ == "__main__":
     main()

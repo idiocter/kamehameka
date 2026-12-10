@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import main
 
@@ -12,3 +13,17 @@ class WebcamLoopTests(unittest.TestCase):
         valid = hand(1.2, -0.1)
         detections = main.hand_detections([hand(float("nan"), 0.5), hand(0.5, 0.5, 9), valid])
         self.assertEqual(detections, [(1.0, 0.0, valid.landmark)])
+
+    def test_camera_and_landmarker_close_when_inference_fails(self):
+        with (
+            patch.object(main.cv2, "VideoCapture") as open_camera,
+            patch.object(main.cv2, "destroyAllWindows") as close_windows,
+            patch.object(main.mp_hands, "Hands") as open_hands,
+            patch.object(main, "run_inference", side_effect=RuntimeError("bad frame")),
+            patch.object(main.sys, "argv", ["main.py"]),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "bad frame"):
+                main.main()
+            open_camera.return_value.release.assert_called_once()
+            open_hands.return_value.__exit__.assert_called_once()
+            close_windows.assert_called_once()
