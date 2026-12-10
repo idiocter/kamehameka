@@ -187,7 +187,9 @@ class SealRecognizer:
 
     def classify(self, vector, n_hands):
         """Return (name, distance, runner_up_distance), any of which may be None."""
-        if vector is None or n_hands == 0:
+        if vector is None or n_hands not in (1, 2):
+            return None, None, None
+        if vector.shape != (n_hands * 42,) or not np.isfinite(vector).all():
             return None, None, None
         templates, names = self._bucket(n_hands)
         if templates is None or templates.shape[1] != vector.shape[0]:
